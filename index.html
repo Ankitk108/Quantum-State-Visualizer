@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum State Visualization - Bloch Sphere</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <h1>Quantum State Visualization</h1>
+            <p>Interactive Bloch Sphere with Density Matrix</p>
+        </header>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Left Sidebar - Controls -->
+            <div class="sidebar">
+                <div class="section">
+                    <h3>Density Matrix Input</h3>
+                    <div class="matrix-input">
+                        <div class="matrix-row">
+                            <input type="text" id="rho00" placeholder="1.0" class="matrix-cell">
+                            <input type="text" id="rho01" placeholder="0.0" class="matrix-cell">
+                        </div>
+                        <div class="matrix-row">
+                            <input type="text" id="rho10" placeholder="0.0" class="matrix-cell">
+                            <input type="text" id="rho11" placeholder="0.0" class="matrix-cell">
+                        </div>
+                    </div>
+                    <button id="updateFromMatrix" class="btn btn-primary">Update State</button>
+                    <div id="matrixError" class="error-message"></div>
+                </div>
+
+                <div class="section">
+                    <h3>Bloch Vector Control</h3>
+                    <div class="control-group">
+                        <label for="puritySlider">Purity (r): <span id="purityValue">1.0</span></label>
+                        <input type="range" id="puritySlider" min="0" max="1" step="0.01" value="1" class="slider">
+                    </div>
+                    <div class="bloch-coords">
+                        <div class="coord-display">θ: <span id="thetaDisplay">0.0</span>°</div>
+                        <div class="coord-display">φ: <span id="phiDisplay">0.0</span>°</div>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <h3>Preset States</h3>
+                    <div class="preset-buttons">
+                        <button class="btn btn-secondary preset-btn" data-state="zero">|0⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="one">|1⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="plus">|+⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="minus">|-⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="iplus">|i+⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="iminus">|i-⟩</button>
+                        <button class="btn btn-secondary preset-btn" data-state="mixed">Mixed</button>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <h3>Noise Channels</h3>
+                    <div class="control-group">
+                        <label for="noiseType">Channel Type:</label>
+                        <select id="noiseType" class="select">
+                            <option value="none">None</option>
+                            <option value="bitflip">Bit Flip</option>
+                            <option value="phaseflip">Phase Flip</option>
+                            <option value="depolarizing">Depolarizing</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="noiseProbability">Probability (p): <span id="noiseValue">0.0</span></label>
+                        <input type="range" id="noiseProbability" min="0" max="1" step="0.01" value="0" class="slider">
+                    </div>
+                    <button id="applyNoise" class="btn btn-secondary">Apply Noise</button>
+                </div>
+
+                <div class="section">
+                    <h3>Export Options</h3>
+                    <button id="exportMatrix" class="btn btn-tertiary">Export JSON</button>
+                    <button id="exportLatex" class="btn btn-tertiary">Export LaTeX</button>
+                    <button id="exportCSV" class="btn btn-tertiary">Export CSV</button>
+                    <button id="exportText" class="btn btn-tertiary">Export Text Report</button>
+                    <button id="exportImage" class="btn btn-tertiary">Save PNG Image</button>
+                </div>
+
+            </div>
+            <div class="resize-handle">
+                <div class="elm"></div>
+            </div>
+
+            <!-- Center - 3D Visualization -->
+            <div class="visualization">
+                <div id="threejs-container"></div>
+                <div class="instructions">
+                    Click on the sphere to set the quantum state direction
+                </div>
+            </div>
+
+            <!-- Right Panel - Calculated Properties -->
+            <div class="properties-panel">
+    <h3>Quantum Properties</h3>
+    
+    <div class="property-group">
+        <h4>Bloch Vector</h4>
+        <div class="property-item" data-tooltip="X-component of the Bloch vector (real part of coherence)">
+            <p>r<sub>x</sub></p>: <span id="rx">0.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Y-component of the Bloch vector (imaginary part of coherence)">
+            <p>r<sub>y</sub></p>: <span id="ry">0.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Z-component of the Bloch vector (population difference)">
+            <p>r<sub>z</sub></p>: <span id="rz">1.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Length of the Bloch vector, equals 1 for pure states">
+            <p>|r|</p>: <span id="rmagnitude">1.000</span>
+        </div>
+    </div>
+
+    <div class="property-group">
+        <h4>State Properties</h4>
+        <div class="property-item" data-tooltip="Purity = Tr(ρ²). 1 for pure states, less than 1 for mixed states">
+            Purity: <span id="purityDisplay">1.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Von Neumann entropy in bits; measures state uncertainty">
+            Entropy: <span id="entropy">0.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Trace of the density matrix; should always be 1 for valid states">
+            Trace: <span id="trace">1.000</span>
+        </div>
+    </div>
+
+    <div class="property-group">
+        <h4>Eigenvalues</h4>
+        <div class="property-item" data-tooltip="First eigenvalue of the density matrix">
+            λ₁: <span id="eigenvalue1">1.000</span>
+        </div>
+        <div class="property-item" data-tooltip="Second eigenvalue of the density matrix">
+            λ₂: <span id="eigenvalue2">0.000</span>
+        </div>
+    </div>
+
+    <div class="property-group">
+        <h4>Current Density Matrix</h4>
+        <div class="matrix-display" data-tooltip="The current 2×2 density matrix representing the quantum state">
+            <div class="matrix-row">
+                <span id="display-rho00">1.000</span>
+                <span id="display-rho01">0.000</span>
+            </div>
+            <div class="matrix-row">
+                <span id="display-rho10">0.000</span>
+                <span id="display-rho11">0.000</span>
+            </div>
+        </div>
+    </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="quantum.js"></script>
+    <script src="ui.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
