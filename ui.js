@@ -6,8 +6,10 @@ class UIController {
     constructor(quantumState, visualization) {
         this.quantumState = quantumState;
         this.visualization = visualization;
+        this.urlParams = new URLSearchParams(window.location.search);
         this.initializeElements();
         this.bindEvents();
+        this.loadFromURL();
         this.updateAllDisplays();
     }
 
@@ -35,6 +37,10 @@ class UIController {
         this.exportLatexBtn = document.getElementById('exportLatex');
         this.exportCSVBtn = document.getElementById('exportCSV');
         this.exportTextBtn = document.getElementById('exportText');
+        this.copyMatrixBtn = document.getElementById('copyMatrix');
+        this.pasteMatrixBtn = document.getElementById('pasteMatrix');
+        this.shareLinkBtn = document.getElementById('shareLink');
+        this.colorSchemeSelect = document.getElementById('colorScheme');
 
         // Noise control elements
         this.noiseType = document.getElementById('noiseType');
@@ -63,6 +69,10 @@ class UIController {
         };
 
         this.matrixError = document.getElementById('matrixError');
+        this.touchEffect = document.getElementById('touchEffect');
+        this.toast = document.getElementById('toast');
+
+        this.initTouchEffectAnimation();
     }
 
     bindEvents() {
@@ -117,6 +127,28 @@ class UIController {
             this.exportTextReport();
         });
 
+        // Clipboard buttons
+        this.copyMatrixBtn.addEventListener('click', () => {
+            this.copyMatrixToClipboard();
+            this.addButtonClickEffect(this.copyMatrixBtn);
+        });
+
+        this.pasteMatrixBtn.addEventListener('click', () => {
+            this.pasteMatrixFromClipboard();
+            this.addButtonClickEffect(this.pasteMatrixBtn);
+        });
+
+        // Share link button
+        this.shareLinkBtn.addEventListener('click', () => {
+            this.generateShareLink();
+            this.addButtonClickEffect(this.shareLinkBtn);
+        });
+
+        // Color scheme selector
+        this.colorSchemeSelect.addEventListener('change', (e) => {
+            this.changeColorScheme(e.target.value);
+        });
+
         // Matrix input validation on enter
         Object.values(this.matrixInputs).forEach(input => {
             input.addEventListener('keypress', (e) => {
@@ -125,6 +157,202 @@ class UIController {
                 }
             });
         });
+    }
+
+    // Color scheme management
+    changeColorScheme(scheme) {
+        document.body.setAttribute('data-theme', scheme);
+        this.updateURLParams({ theme: scheme });
+        this.showToast(`Color scheme changed to ${scheme}`, 'success');
+        
+        // Update visualization colors if needed
+        if (this.visualization) {
+            this.visualization.updateColorScheme(scheme);
+        }
+    }
+
+    // Touch effect for interactions
+    showTouchEffect(x, y) {
+        this.touchEffect.style.left = (x - 50) + 'px';
+        this.touchEffect.style.top = (y - 50) + 'px';
+        this.touchEffect.classList.remove('fade-out');
+        this.touchEffect.classList.add('active');
+        
+        setTimeout(() => {
+            this.touchEffect.classList.remove('active');
+            this.touchEffect.classList.add('fade-out');
+        }, 200);
+        
+        setTimeout(() => {
+            this.touchEffect.classList.remove('fade-out');
+        }, 800);
+    }
+
+initTouchEffectAnimation() {
+    const el = this.touchEffect;
+    this.touchEffectTimeline = gsap.timeline({ paused: true });
+    this.touchEffectTimeline
+        .set(el, { opacity: 0, scale: 0 })
+        .to(el, { opacity: 1, scale: 0.3, duration: 0.1, ease: "expo.in" })
+        .to(el, { opacity: 0, scale: 1, duration: 2, ease: "expo.out" })
+        // .set(el, { opacity: 1, scale: 0 });
+}
+
+showTouchEffect(x, y) {
+    if (this.puritySlider.value >= 0.8) {
+        this.touchEffect.style.left = (x - 50) + 'px';
+        this.touchEffect.style.top = (y - 50) + 'px';
+        this.touchEffectTimeline.restart();
+    }
+}
+
+
+
+    // Button click effect
+    addButtonClickEffect(button) {
+        button.classList.add('clicked');
+        setTimeout(() => {
+            button.classList.remove('clicked');
+        }, 300);
+    }
+
+    // URL parameter management
+    updateURLParams(params) {
+        const url = new URL(window.location);
+        Object.keys(params).forEach(key => {
+            if (params[key] !== null && params[key] !== undefined) {
+                url.searchParams.set(key, params[key]);
+            } else {
+                url.searchParams.delete(key);
+            }
+        });
+        window.history.replaceState({}, '', url);
+    }
+
+    loadFromURL() {
+        // Load color scheme
+        const theme = this.urlParams.get('theme');
+        if (theme) {
+            this.colorSchemeSelect.value = theme;
+            this.changeColorScheme(theme);
+        }
+
+        // Load quantum state from URL
+        const stateData = this.urlParams.get('state');
+        if (stateData) {
+            try {
+                const decoded = JSON.parse(atob(stateData));
+                const densityMatrix = [
+                    [new Complex(decoded.rho00.real, decoded.rho00.imag), new Complex(decoded.rho01.real, decoded.rho01.imag)],
+                    [new Complex(decoded.rho10.real, decoded.rho10.imag), new Complex(decoded.rho11.real, decoded.rho11.imag)]
+                ];
+                this.quantumState.updateState(densityMatrix);
+                this.showToast('State loaded from URL', 'success');
+            } catch (error) {
+                console.error('Failed to load state from URL:', error);
+                this.showToast('Failed to load state from URL', 'error');
+            }
+        }
+
+        // Load purity
+        const purity = this.urlParams.get('purity');
+        if (purity) {
+            this.puritySlider.value = purity;
+            this.purityValue.textContent = parseFloat(purity).toFixed(2);
+        }
+    }
+
+    generateShareLink() {
+        const properties = this.quantumState.getQuantumProperties();
+        const stateData = {
+            rho00: { real: properties.densityMatrix[0][0].real, imag: properties.densityMatrix[0][0].imag },
+            rho01: { real: properties.densityMatrix[0][1].real, imag: properties.densityMatrix[0][1].imag },
+            rho10: { real: properties.densityMatrix[1][0].real, imag: properties.densityMatrix[1][0].imag },
+            rho11: { real: properties.densityMatrix[1][1].real, imag: properties.densityMatrix[1][1].imag }
+        };
+
+        const encoded = btoa(JSON.stringify(stateData));
+        const currentTheme = document.body.getAttribute('data-theme') || 'cyan';
+        
+        this.updateURLParams({
+            state: encoded,
+            purity: properties.magnitude.toFixed(3),
+            theme: currentTheme
+        });
+
+        // Copy to clipboard
+        navigator.clipboard.writeText(window.location.href).then(() => {
+            this.showToast('Share link copied to clipboard!', 'success');
+        }).catch(() => {
+            this.showToast('Failed to copy link', 'error');
+        });
+    }
+
+    // Clipboard operations
+    async copyMatrixToClipboard() {
+        const properties = this.quantumState.getQuantumProperties();
+        const matrixText = `${properties.densityMatrix[0][0].toString()}\t${properties.densityMatrix[0][1].toString()}\n${properties.densityMatrix[1][0].toString()}\t${properties.densityMatrix[1][1].toString()}`;
+        
+        try {
+            await navigator.clipboard.writeText(matrixText);
+            this.showToast('Matrix copied to clipboard!', 'success');
+        } catch (error) {
+            this.showToast('Failed to copy matrix', 'error');
+        }
+    }
+
+    async pasteMatrixFromClipboard() {
+        try {
+            const text = await navigator.clipboard.readText();
+            const lines = text.trim().split('\n');
+            
+            if (lines.length !== 2) {
+                throw new Error('Invalid matrix format');
+            }
+
+            const row1 = lines[0].split('\t');
+            const row2 = lines[1].split('\t');
+
+            if (row1.length !== 2 || row2.length !== 2) {
+                throw new Error('Invalid matrix format');
+            }
+
+            // Parse complex numbers
+            const rho00 = Complex.parse(row1[0]);
+            const rho01 = Complex.parse(row1[1]);
+            const rho10 = Complex.parse(row2[0]);
+            const rho11 = Complex.parse(row2[1]);
+
+            const densityMatrix = [
+                [rho00, rho01],
+                [rho10, rho11]
+            ];
+
+            // Validate and update
+            const errors = this.quantumState.validateDensityMatrix(densityMatrix);
+            if (errors.length > 0) {
+                throw new Error(errors.join('; '));
+            }
+
+            this.quantumState.updateState(densityMatrix);
+            this.updateAllDisplays();
+            this.visualization.updateVisualization();
+            this.showToast('Matrix pasted successfully!', 'success');
+            this.hideError();
+
+        } catch (error) {
+            this.showToast(`Failed to paste matrix: ${error.message}`, 'error');
+        }
+    }
+
+    // Toast notification system
+    showToast(message, type = 'info') {
+        this.toast.textContent = message;
+        this.toast.className = `toast ${type} show`;
+        
+        setTimeout(() => {
+            this.toast.classList.remove('show');
+        }, 3000);
     }
 
     updateFromMatrixInput() {
@@ -179,6 +407,15 @@ class UIController {
         const densityMatrix = this.quantumState.blochToDensityMatrix(newBloch);
         
         this.quantumState.updateState(densityMatrix);
+        this.updateURLParams({
+            state: btoa(JSON.stringify({
+                rho00: { real: densityMatrix[0][0].real, imag: densityMatrix[0][0].imag },
+                rho01: { real: densityMatrix[0][1].real, imag: densityMatrix[0][1].imag },
+                rho10: { real: densityMatrix[1][0].real, imag: densityMatrix[1][0].imag },
+                rho11: { real: densityMatrix[1][1].real, imag: densityMatrix[1][1].imag }
+            })),
+            purity: r.toFixed(3)
+        });
         this.updateAllDisplays();
         if (this.visualization) {
             this.visualization.updateVisualization();
@@ -188,6 +425,15 @@ class UIController {
     loadPresetState(stateName) {
         const densityMatrix = this.quantumState.getPresetState(stateName);
         this.quantumState.updateState(densityMatrix);
+        this.updateURLParams({
+            state: btoa(JSON.stringify({
+                rho00: { real: densityMatrix[0][0].real, imag: densityMatrix[0][0].imag },
+                rho01: { real: densityMatrix[0][1].real, imag: densityMatrix[0][1].imag },
+                rho10: { real: densityMatrix[1][0].real, imag: densityMatrix[1][0].imag },
+                rho11: { real: densityMatrix[1][1].real, imag: densityMatrix[1][1].imag }
+            })),
+            preset: stateName
+        });
         this.updateAllDisplays();
         if (this.visualization) {
             this.visualization.updateVisualization();
@@ -213,6 +459,7 @@ class UIController {
         if (this.visualization) {
             this.visualization.updateVisualization();
         }
+        this.showToast(`Applied ${channelType} noise (p=${probability})`, 'success');
     }
 
     updateAllDisplays() {
@@ -255,6 +502,11 @@ class UIController {
         // Update purity slider
         this.puritySlider.value = properties.magnitude;
         this.purityValue.textContent = properties.magnitude.toFixed(2);
+        
+        // Update URL parameters
+        this.updateURLParams({
+            purity: properties.magnitude.toFixed(3)
+        });
     }
 
     addFadeInAnimation() {

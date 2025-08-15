@@ -273,84 +273,98 @@ class BlochVisualization {
     }
 
     createArrow() {
-        // Arrow shaft - cylinder pointing up along Y-axis initially
-        const shaftGeometry = new THREE.CylinderGeometry(0.01, 0.01, 0.8, 8);
-        const shaftMaterial = new THREE.MeshPhongMaterial({ 
-            color: 0x00FFFF,
-            emissive: 0x002222,
-            shininess: 100
-        });
-        const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial);
-        shaft.castShadow = true;
+    const baseShaftLength = 2; 
+    const shaftRadius     = 0.02;
+    const coneRadius      = 0.05;
+    const coneHeight      = 0.15;
 
-        // Arrow head - cone pointing up along Y-axis initially
-        const headGeometry = new THREE.ConeGeometry(0.03, 0.1, 8);
-        const headMaterial = new THREE.MeshPhongMaterial({ 
-            color: 0x00FFFF,
-            emissive: 0x002222,
-            shininess: 100
-        });
-        const head = new THREE.Mesh(headGeometry, headMaterial);
-        head.position.y = 0.5; // Position at top of shaft
-        head.castShadow = true;
+    // Shaft
+    const shaftGeometry = new THREE.CylinderGeometry(shaftRadius, shaftRadius, baseShaftLength, 16);
+    const shaftMaterial = new THREE.MeshPhongMaterial({ color: 0x00FFFF, emissive: 0x002222, shininess: 100 });
+    const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial);
+    shaft.castShadow = true;
 
-        // Combine into arrow group
-        this.arrow = new THREE.Group();
-        this.arrow.add(shaft);
-        this.arrow.add(head);
-        
-        // Position arrow at origin initially
-        this.arrow.position.set(0, 0, 0);
-        
-        this.scene.add(this.arrow);
-        
-        // Initialize arrow pointing to |0⟩ state (positive Z direction)
-        this.updateArrowOrientation(0, 0, 1, 1);
+    // Head
+    const headGeometry = new THREE.ConeGeometry(coneRadius, coneHeight, 16);
+    const headMaterial = new THREE.MeshPhongMaterial({ color: 0x00FFFF, emissive: 0x002222, shininess: 100 });
+    const head = new THREE.Mesh(headGeometry, headMaterial);
+    head.castShadow = true;
+
+    // Group
+    const arrow = new THREE.Group();
+    arrow.name = 'blochArrow';
+    arrow.add(shaft);
+    arrow.add(head);
+
+    // Place parts in local +Y
+    shaft.position.y = baseShaftLength / 2;              // center of shaft sits halfway up
+    head.position.y  = baseShaftLength + coneHeight / 2; // cone base meets shaft top
+
+    // Stash references & base sizes for updates
+    arrow.userData = { shaft, head, baseShaftLength, coneHeight };
+
+    this.arrow = arrow;
+    this.scene.add(this.arrow);
+
+    // Start along +Y (tail at origin, head at (0,1,0))
+    this.updateArrowFromTailHead(
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 1, 0)
+    );
+}
+
+// Convenience: tail fixed at origin, set by head only
+updateArrowFromHead(headVec) {
+    this.updateArrowFromTailHead(new THREE.Vector3(0,0,0), headVec);
+}
+
+updateArrowFromTailHead(tail, head) {
+    if (!this.arrow) return;
+
+    const { shaft, head: cone, baseShaftLength, coneHeight } = this.arrow.userData;
+
+    // Direction & length
+    const dir = new THREE.Vector3().subVectors(head, tail);
+    const L = dir.length();
+
+    if (L < 1e-6) {
+        this.arrow.visible = false;
+        return;
     }
+    this.arrow.visible = true;
+    dir.normalize();
 
-    updateArrowOrientation(x, y, z, magnitude) {
-        if (!this.arrow) return;
+    // Rotate +Y to dir
+    const up = new THREE.Vector3(0, 1, 0);
+    const q  = new THREE.Quaternion().setFromUnitVectors(up, dir);
+    this.arrow.setRotationFromQuaternion(q);
 
-        if (magnitude < 0.001) {
-            this.arrow.visible = false;
-            return;
-        }
+    // Move tail to requested position
+    this.arrow.position.copy(tail);
 
-        this.arrow.visible = true;
+    // Split total length into shaft + cone (shrink cone if L < coneHeight)
+    const coneScaleY = Math.min(1, L / coneHeight);
+    const effectiveConeH = coneHeight * coneScaleY;
+    const shaftLength = Math.max(L - effectiveConeH, 0);
 
-        // Create direction vector
-        const direction = new THREE.Vector3(x, y, z);
-        direction.normalize();
+    // Scale shaft along Y relative to its base height
+    const shaftScaleY = (baseShaftLength > 0) ? (shaftLength / baseShaftLength) : 1;
+    shaft.scale.set(1, Math.max(shaftScaleY, 1e-4), 1);
+    shaft.position.y = (baseShaftLength * shaft.scale.y) / 2; // = shaftLength / 2
 
-        // Scale the arrow based on magnitude (purity)
-        const scale = Math.max(0.1, magnitude);
-        this.arrow.scale.set(scale, scale * magnitude, scale);
+    // Scale & place cone so its tip lands exactly at L
+    cone.scale.set(1, Math.max(coneScaleY, 1e-4), 1);
+    // Center of cone sits half its (scaled) height above the shaft top:
+    cone.position.y = shaftLength + (effectiveConeH / 2);
 
-        // Position arrow 
-        this.arrow.position.set(x/2.5, y/2.5, z/2.5);
+    // (Optional) color based on length (purity)
+    // const hue = 0.5, saturation = 1, lightness = 0.3 + 0.4 * Math.min(L,1);
+    // const color = new THREE.Color().setHSL(hue, saturation, lightness);
+    // shaft.material.color.copy(color); cone.material.color.copy(color);
+    // const emissive = new THREE.Color().setHSL(hue, saturation, 0.3 * lightness);
+    // shaft.material.emissive.copy(emissive); cone.material.emissive.copy(emissive);
+}
 
-        // Orient arrow to point in the direction of the Bloch vector
-        // We need to rotate from the default Y-up orientation to the target direction
-        const up = new THREE.Vector3(0, 1, 0);
-        const quaternion = new THREE.Quaternion();
-        quaternion.setFromUnitVectors(up, direction);
-        this.arrow.setRotationFromQuaternion(quaternion);
-
-        // Update color based on purity - pure states are brighter
-        const hue = 0.5; // Cyan hue
-        const saturation = 1;
-        const lightness = 0.3 + 0.4 * magnitude;
-        const color = new THREE.Color().setHSL(hue, saturation, lightness);
-        
-        // Apply color to both shaft and head
-        this.arrow.children[0].material.color = color;
-        this.arrow.children[1].material.color = color;
-        
-        // Update emissive color for glow effect
-        const emissiveColor = new THREE.Color().setHSL(hue, saturation, lightness * 0.3);
-        this.arrow.children[0].material.emissive = emissiveColor;
-        this.arrow.children[1].material.emissive = emissiveColor;
-    }
 
     setupLighting() {
         // Ambient light
@@ -477,6 +491,14 @@ class BlochVisualization {
                 return;
             }
 
+            // Show touch effect
+            if (window.uiController) {
+                const rect = this.renderer.domElement.getBoundingClientRect();
+                const x = event.clientX - rect.left;
+                const y = event.clientY - rect.top;
+                window.uiController.showTouchEffect(x, y);
+            }
+
             // Calculate mouse position in normalized device coordinates
             const rect = this.renderer.domElement.getBoundingClientRect();
             this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -509,6 +531,15 @@ class BlochVisualization {
         this.renderer.domElement.addEventListener('touchend', (event) => {
             if (event.changedTouches.length === 1) {
                 const touch = event.changedTouches[0];
+                
+                // Show touch effect
+                if (window.uiController) {
+                    const rect = this.renderer.domElement.getBoundingClientRect();
+                    const x = touch.clientX - rect.left;
+                    const y = touch.clientY - rect.top;
+                    window.uiController.showTouchEffect(x, y);
+                }
+                
                 handleClick({ clientX: touch.clientX, clientY: touch.clientY });
             }
         });
@@ -518,10 +549,67 @@ class BlochVisualization {
         if (!this.arrow || !window.quantumState) return;
 
         const blochVector = window.quantumState.blochVector;
-        const magnitude = Math.sqrt(blochVector.x ** 2 + blochVector.y ** 2 + blochVector.z ** 2);
 
-        // Update arrow orientation and visibility
-        this.updateArrowOrientation(blochVector.x, blochVector.y, blochVector.z, magnitude);
+        const tail = new THREE.Vector3(0, 0, 0);
+        const head = new THREE.Vector3(blochVector.x, blochVector.y, blochVector.z);
+
+        // Extend outward by 0.13 in the same direction
+        const offset = 0.145;
+        const len = head.length();
+
+        if (len > 1e-6) {
+            head.multiplyScalar((len + offset) / len);
+        }
+
+        this.updateArrowFromTailHead(tail, head);
+    }
+
+
+    // Update visualization colors based on theme
+    updateColorScheme(scheme) {
+        const colorMap = {
+            cyan: { primary: 0x00FFFF, secondary: 0x0080FF, accent: 0x4444ff },
+            purple: { primary: 0x9d4edd, secondary: 0x7209b7, accent: 0x560bad },
+            green: { primary: 0x00ff41, secondary: 0x00cc33, accent: 0x008f11 },
+            orange: { primary: 0xff6b35, secondary: 0xf7931e, accent: 0xff8500 },
+            blue: { primary: 0x0077be, secondary: 0x005a9c, accent: 0x003d6b },
+            red: { primary: 0xdc2626, secondary: 0xb91c1c, accent: 0x991b1b }
+        };
+
+        const colors = colorMap[scheme] || colorMap.cyan;
+
+        // Update arrow colors
+        if (this.arrow) {
+            const hue = this.getHueFromColor(colors.primary);
+            const saturation = 1;
+            const lightness = 0.5;
+            const color = new THREE.Color().setHSL(hue, saturation, lightness);
+            
+            this.arrow.children[0].material.color = color;
+            this.arrow.children[1].material.color = color;
+            
+            const emissiveColor = new THREE.Color().setHSL(hue, saturation, lightness * 0.3);
+            this.arrow.children[0].material.emissive = emissiveColor;
+            this.arrow.children[1].material.emissive = emissiveColor;
+        }
+
+        // Update wireframe and grid colors
+        this.scene.traverse((child) => {
+            console.log(child.material)
+            if (child.material && (child.material.type === 'LineBasicMaterial' || child.material.type == "MeshPhongMaterial")) {
+                if (child.material.color.getHex() === 0x00FFFF || 
+                    child.material.color.getHex() === 0x0080FF) {
+                    child.material.color.setHex(colors.primary);
+                }
+            }
+        });
+    }
+
+    getHueFromColor(hexColor) {
+        const color = new THREE.Color(hexColor);
+        const hsl = {};
+        color.getHSL(hsl);
+        return hsl.h;
     }
 
     startRenderLoop() {

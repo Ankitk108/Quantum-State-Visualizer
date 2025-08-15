@@ -30,7 +30,11 @@
                             <input type="text" id="rho11" placeholder="0.0" class="matrix-cell">
                         </div>
                     </div>
-                    <button id="updateFromMatrix" class="btn btn-primary">Update State</button>
+                    <div class="btn-section">
+                        <button id="updateFromMatrix" class="btn btn-primary">Update State</button>
+                        <button id="copyMatrix" class="btn btn-primary">Copy Matrix</button>
+                        <button id="pasteMatrix" class="btn btn-primary">Paste Matrix</button>
+                    </div>
                     <div id="matrixError" class="error-message"></div>
                 </div>
 
@@ -60,13 +64,28 @@
                 </div>
 
                 <div class="section">
+                    <h3>Color Scheme</h3>
+                    <div class="control-group">
+                        <label for="colorScheme">Theme:</label>
+                        <select id="colorScheme" class="select">
+                            <option value="cyan">Cyan (Default)</option>
+                            <option value="purple">Purple</option>
+                            <option value="green">Matrix Green</option>
+                            <option value="orange">Quantum Orange</option>
+                            <option value="blue">Deep Blue</option>
+                            <option value="red">Crimson</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="section">
                     <h3>Noise Channels</h3>
                     <div class="control-group">
                         <label for="noiseType">Channel Type:</label>
                         <select id="noiseType" class="select">
                             <option value="none">None</option>
-                            <option value="bitflip">Bit Flip</option>
-                            <option value="phaseflip">Phase Flip</option>
+                            <option value="bit flip">Bit Flip</option>
+                            <option value="phase flip">Phase Flip</option>
                             <option value="depolarizing">Depolarizing</option>
                         </select>
                     </div>
@@ -79,6 +98,7 @@
 
                 <div class="section">
                     <h3>Export Options</h3>
+                    <button id="shareLink" class="btn btn-tertiary">Share Link</button>
                     <button id="exportMatrix" class="btn btn-tertiary">Export JSON</button>
                     <button id="exportLatex" class="btn btn-tertiary">Export LaTeX</button>
                     <button id="exportCSV" class="btn btn-tertiary">Export CSV</button>
@@ -97,6 +117,7 @@
                 <div class="instructions">
                     Click on the sphere to set the quantum state direction
                 </div>
+                <div id="touchEffect" class="touch-effect"></div>
             </div>
 
             <!-- Right Panel - Calculated Properties -->
@@ -160,7 +181,11 @@
         </div>
     </div>
 
+    <!-- Toast notification for clipboard operations -->
+    <div id="toast" class="toast"></div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js" integrity="sha512-NcZdtrT77bJr4STcmsGAESr06BYGE8woZdSdEgqnpyqac7sugNO+Tr4bGwGF3MsnEkGKhU2KL2xh6Ec+BqsaHA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="quantum.js"></script>
     <script src="ui.js"></script>
     <script src="main.js"></script>
